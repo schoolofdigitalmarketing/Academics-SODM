@@ -1,0 +1,524 @@
+// Academics-SODM — internal department record platform
+// Single source of truth for every module. See README.md for the module map.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  ADMIN // HOD / department admin
+  FACULTY
+}
+
+enum EventType {
+  DEPARTMENTAL
+  CAMPUS
+  EXTERNAL
+}
+
+enum EventStatus {
+  PLANNED
+  COMPLETED
+  CANCELLED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AchievementLevel {
+  WINNER
+  RUNNER_UP
+  PARTICIPANT
+  CERTIFICATE
+}
+
+enum FacultyAchievementType {
+  PUBLICATION
+  AWARD
+  CERTIFICATION
+  TRAINING
+}
+
+enum StudentStatus {
+  ACTIVE
+  GRADUATED
+  DROPPED
+}
+
+enum CareCategory {
+  ACADEMIC
+  HEALTH
+  PERSONAL
+  FINANCIAL
+  OTHER
+}
+
+enum CareSeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CareStatus {
+  OPEN
+  MONITORING
+  RESOLVED
+}
+
+enum DeliveryStatus {
+  ON_TRACK
+  DELAYED
+  AHEAD
+  SKIPPED
+}
+
+enum PlacementType {
+  INTERNSHIP
+  FULL_TIME
+}
+
+enum PlacementStatus {
+  OFFERED
+  JOINED
+  DECLINED
+}
+
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}
+
+// ---------------------------------------------------------------------------
+// Identity — faculty ARE users; there is no separate Faculty table
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String  @id @default(cuid())
+  name         String
+  email        String  @unique
+  passwordHash String
+  role         Role    @default(FACULTY)
+  designation  String?
+
+  /// Grants access to the Student Special Care module independently of `role`.
+  /// A faculty counsellor can hold this without being promoted to ADMIN.
+  specialCareAccess Boolean @default(false)
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions             Session[]
+  organizedEvents      EventOrganizer[]
+  createdEvents        Event[]                @relation("EventCreatedBy")
+  recordedAchievements StudentAchievement[]   @relation("AchievementRecordedBy")
+  facultyAchievements  FacultyAchievement[]
+  mentorships          MentorshipAssignment[] @relation("Mentor")
+  meetingLogs          MentorshipMeetingLog[] @relation("MeetingRecordedBy")
+  subjectsTaught       Subject[]
+  sessionDeliveries    SessionDelivery[]      @relation("DeliveryRecordedBy")
+  flaggedCareRecords   StudentSpecialCare[]   @relation("FlaggedBy")
+  careFollowUps        SpecialCareFollowUp[]  @relation("FollowUpBy")
+  timetableSlots       TimetableSlot[]
+  uploads              Attachment[]           @relation("UploadedBy")
+}
+
+/// Database-backed sessions so an admin can revoke access instantly —
+/// important because deactivating a user must immediately cut off the
+/// Special Care module, not wait for a token to expire.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Module 4 — Batches & students
+// ---------------------------------------------------------------------------
+
+model Batch {
+  id        String  @id @default(cuid())
+  name      String  @unique // e.g. "BBA-DM 2023-26"
+  program   String
+  startYear Int
+  endYear   Int
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  students Student[]
+  subjects Subject[]
+}
+
+model Student {
+  id              String        @id @default(cuid())
+  rollNo          String        @unique
+  name            String
+  email           String?
+  phone           String?
+  batchId         String
+  batch           Batch         @relation(fields: [batchId], references: [id])
+  currentSemester Int?
+  admissionYear   Int
+  status          StudentStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  achievements     StudentAchievement[]
+  mentorships      MentorshipAssignment[]
+  specialCareFlags StudentSpecialCare[]
+  placements       PlacementRecord[]
+  alumniProfile    AlumniProfile?
+
+  @@index([batchId])
+}
+
+// ---------------------------------------------------------------------------
+// Module 1 — Events
+// ---------------------------------------------------------------------------
+
+model Event {
+  id                 String         @id @default(cuid())
+  name               String
+  type               EventType
+  category           String? // Workshop / Seminar / Competition / Fest
+  startDate          DateTime
+  endDate            DateTime?
+  venue              String?
+  description        String?
+  status             EventStatus    @default(PLANNED)
+  approvalStatus     ApprovalStatus @default(PENDING)
+  /// Guest / non-system organisers who have no account here.
+  externalOrganizers String?
+
+  createdById String
+  createdBy   User   @relation("EventCreatedBy", fields: [createdById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizers   EventOrganizer[]
+  achievements StudentAchievement[]
+
+  @@index([startDate])
+}
+
+model EventOrganizer {
+  eventId String
+  userId  String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Module 2 — Student participation & achievements
+// ---------------------------------------------------------------------------
+
+model StudentAchievement {
+  id        String  @id @default(cuid())
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  /// Null when the achievement came from an external competition that is not
+  /// tracked as an Event here — `competitionName` carries the name instead.
+  eventId         String?
+  event           Event?  @relation(fields: [eventId], references: [id])
+  competitionName String?
+
+  level    AchievementLevel
+  position String? // "1st Prize", free text
+  date     DateTime
+  remarks  String?
+
+  approvalStatus ApprovalStatus @default(PENDING)
+
+  recordedById String
+  recordedBy   User   @relation("AchievementRecordedBy", fields: [recordedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+  @@index([eventId])
+}
+
+// ---------------------------------------------------------------------------
+// Module 3 — Faculty achievements
+// ---------------------------------------------------------------------------
+
+model FacultyAchievement {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type        FacultyAchievementType
+  title       String
+  description String?
+  issuingOrg  String?
+  date        DateTime
+  link        String?
+
+  approvalStatus ApprovalStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Module 5 — Mentorship
+// ---------------------------------------------------------------------------
+
+model MentorshipAssignment {
+  id        String    @id @default(cuid())
+  mentorId  String
+  mentor    User      @relation("Mentor", fields: [mentorId], references: [id])
+  studentId String
+  student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  startDate DateTime  @default(now())
+  endDate   DateTime?
+  isActive  Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  meetingLogs MentorshipMeetingLog[]
+
+  @@unique([mentorId, studentId, startDate])
+  @@index([mentorId])
+  @@index([studentId])
+}
+
+model MentorshipMeetingLog {
+  id           String               @id @default(cuid())
+  assignmentId String
+  assignment   MentorshipAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  meetingDate     DateTime
+  notes           String
+  progressSummary String?
+  actionItems     String?
+  nextMeetingDate DateTime?
+
+  recordedById String
+  recordedBy   User   @relation("MeetingRecordedBy", fields: [recordedById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([assignmentId])
+}
+
+// ---------------------------------------------------------------------------
+// Module 6 — Session plan vs actual class delivery
+// ---------------------------------------------------------------------------
+
+model Subject {
+  id        String  @id @default(cuid())
+  name      String
+  code      String
+  batchId   String
+  batch     Batch   @relation(fields: [batchId], references: [id])
+  semester  Int
+  facultyId String?
+  faculty   User?   @relation(fields: [facultyId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessionPlans   SessionPlan[]
+  timetableSlots TimetableSlot[]
+
+  @@unique([code, batchId, semester])
+  @@index([batchId])
+}
+
+model SessionPlan {
+  id            String   @id @default(cuid())
+  subjectId     String
+  subject       Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  sessionNumber Int
+  topic         String
+  unit          String?
+  plannedDate   DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  delivery SessionDelivery?
+
+  @@unique([subjectId, sessionNumber])
+}
+
+model SessionDelivery {
+  id String @id @default(cuid())
+
+  /// Null for an unplanned / ad-hoc session that was delivered without a plan row.
+  sessionPlanId String?      @unique
+  sessionPlan   SessionPlan? @relation(fields: [sessionPlanId], references: [id], onDelete: Cascade)
+
+  actualDate   DateTime
+  topicCovered String
+  remarks      String?
+  status       DeliveryStatus @default(ON_TRACK)
+
+  recordedById String
+  recordedBy   User   @relation("DeliveryRecordedBy", fields: [recordedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Module 7 — Student special care & needs (RESTRICTED)
+// Every read/write goes through src/lib/specialCare.ts, never a generic helper.
+// ---------------------------------------------------------------------------
+
+model StudentSpecialCare {
+  id        String  @id @default(cuid())
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  category    CareCategory
+  description String // sensitive
+  severity    CareSeverity @default(MEDIUM)
+  status      CareStatus   @default(OPEN)
+
+  flaggedById String
+  flaggedBy   User   @relation("FlaggedBy", fields: [flaggedById], references: [id])
+  flaggedDate DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  followUps SpecialCareFollowUp[]
+
+  @@index([studentId])
+}
+
+model SpecialCareFollowUp {
+  id           String             @id @default(cuid())
+  careRecordId String
+  careRecord   StudentSpecialCare @relation(fields: [careRecordId], references: [id], onDelete: Cascade)
+
+  actionDate  DateTime
+  actionTaken String
+  nextSteps   String?
+
+  followUpById String
+  followUpBy   User   @relation("FollowUpBy", fields: [followUpById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([careRecordId])
+}
+
+// ---------------------------------------------------------------------------
+// Extras — placements, alumni, timetable
+// ---------------------------------------------------------------------------
+
+model PlacementRecord {
+  id        String  @id @default(cuid())
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  companyName   String
+  role          String
+  type          PlacementType   @default(FULL_TIME)
+  packageCTC    String?
+  placementDate DateTime
+  status        PlacementStatus @default(OFFERED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+}
+
+model AlumniProfile {
+  id        String  @id @default(cuid())
+  studentId String  @unique
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  currentEmployer String?
+  designation     String?
+  contactEmail    String?
+  linkedIn        String?
+  higherStudies   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TimetableSlot {
+  id        String  @id @default(cuid())
+  facultyId String
+  faculty   User    @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  subjectId String?
+  subject   Subject? @relation(fields: [subjectId], references: [id])
+
+  day       Weekday
+  startTime String // "09:30"
+  endTime   String // "10:30"
+  room      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([facultyId])
+}
+
+// ---------------------------------------------------------------------------
+// Attachments — one polymorphic table for every module's files.
+// Primary copy lives in Vercel Blob; every file is also mirrored to Google
+// Drive as a durable backup (see src/lib/drive.ts).
+// ---------------------------------------------------------------------------
+
+model Attachment {
+  id         String @id @default(cuid())
+  entityType String // "Event" | "StudentAchievement" | "FacultyAchievement" | ...
+  entityId   String
+
+  fileName  String
+  blobUrl   String
+  mimeType  String
+  sizeBytes Int
+
+  /// Google Drive mirror state. `driveFileId` set => backup confirmed.
+  driveFileId     String?
+  driveBackedUpAt DateTime?
+  driveError      String?
+
+  uploadedById String
+  uploadedBy   User   @relation("UploadedBy", fields: [uploadedById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([driveBackedUpAt])
+}
