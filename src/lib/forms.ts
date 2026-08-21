@@ -20,6 +20,16 @@ export const optionalDate = z
   .transform((v) => (v === "" ? null : new Date(v)))
   .nullable();
 
+/**
+ * An unchecked checkbox is omitted from FormData entirely, so it must be
+ * optional at the schema level — treating it as a plain string rejects the
+ * form with "Required" the moment someone unticks the box.
+ */
+export const checkboxField = z
+  .union([z.literal("on"), z.literal("")])
+  .optional()
+  .transform((value) => value === "on");
+
 export const optionalInt = z
   .string()
   .trim()

@@ -98,9 +98,9 @@ export async function mirrorToDrive(attachmentId: string): Promise<void> {
   }
 
   try {
-    const drive = driveClient();
-
-    // Special-care files go to a separate folder shared only with the HOD.
+    // Resolve the destination BEFORE anything else: a sensitive file must fail
+    // loudly on a missing restricted folder rather than have that mistake
+    // masked by some later credential error.
     const restricted = RESTRICTED_ENTITY_TYPES.has(attachment.entityType);
     const rootId = restricted
       ? process.env.GOOGLE_DRIVE_RESTRICTED_FOLDER_ID
@@ -114,6 +114,7 @@ export async function mirrorToDrive(attachmentId: string): Promise<void> {
       );
     }
 
+    const drive = driveClient();
     const moduleFolder = FOLDER_LABELS[attachment.entityType] ?? attachment.entityType;
     const year = String(attachment.createdAt.getFullYear());
 

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { hashPassword, requireAdmin, revokeAllSessions } from "@/lib/auth";
-import { optionalText, parseForm, runAction, type ActionState } from "@/lib/forms";
+import { checkboxField, optionalText, parseForm, runAction, type ActionState } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 
 const baseSchema = z.object({
@@ -13,8 +13,8 @@ const baseSchema = z.object({
   email: z.string().trim().email("Enter a valid email."),
   designation: optionalText,
   role: z.enum(["ADMIN", "FACULTY"]),
-  specialCareAccess: optionalText,
-  isActive: optionalText,
+  specialCareAccess: checkboxField,
+  isActive: checkboxField,
 });
 
 const createSchema = baseSchema.extend({
@@ -36,8 +36,8 @@ export async function createUser(_prev: ActionState, formData: FormData): Promis
         passwordHash: await hashPassword(password),
         // An ADMIN always holds special-care access; the flag exists so a
         // non-admin counsellor can hold it too.
-        specialCareAccess: rest.role === "ADMIN" || specialCareAccess === "on",
-        isActive: isActive === "on",
+        specialCareAccess: rest.role === "ADMIN" || specialCareAccess,
+        isActive,
       },
     });
     revalidatePath("/users");
@@ -54,8 +54,7 @@ export async function updateUser(_prev: ActionState, formData: FormData): Promis
 
   const state = await runAction(async () => {
     const admin = await requireAdmin();
-    const { specialCareAccess, isActive, email, ...rest } = parsed.data;
-    const active = isActive === "on";
+    const { specialCareAccess, isActive: active, email, ...rest } = parsed.data;
 
     // Don't let the last admin lock everyone out of user management.
     if (id === admin.id && (rest.role !== "ADMIN" || !active)) {

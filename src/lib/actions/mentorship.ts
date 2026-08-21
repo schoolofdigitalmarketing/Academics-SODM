@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import {
+  checkboxField,
   dateField,
   optionalDate,
   optionalText,
@@ -21,7 +22,7 @@ const assignmentSchema = z.object({
   studentId: z.string().min(1, "Pick a student."),
   startDate: dateField,
   endDate: optionalDate,
-  isActive: optionalText,
+  isActive: checkboxField,
 });
 
 const logSchema = z.object({
@@ -51,7 +52,7 @@ export async function createAssignment(
 
     const { isActive, ...rest } = parsed.data;
     const created = await prisma.mentorshipAssignment.create({
-      data: { ...rest, isActive: isActive === "on" },
+      data: { ...rest, isActive },
     });
     newId = created.id;
     revalidatePath("/mentorship");
@@ -82,7 +83,7 @@ export async function updateAssignment(
     const { isActive, ...rest } = parsed.data;
     await prisma.mentorshipAssignment.update({
       where: { id },
-      data: { ...rest, isActive: isActive === "on" },
+      data: { ...rest, isActive },
     });
     revalidatePath("/mentorship");
     revalidatePath(`/mentorship/${id}`);

@@ -8,3 +8,7 @@ build/
 next-env.d.ts
 .DS_Store
 /prisma/*.db
+
+# Playwright
+/test-results/
+/playwright-report/

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { optionalText, parseForm, runAction, type ActionState } from "@/lib/forms";
+import { checkboxField, parseForm, runAction, type ActionState } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -13,7 +13,7 @@ const schema = z.object({
   program: z.string().trim().min(2, "Enter the programme."),
   startYear: z.coerce.number().int().min(1980).max(2100),
   endYear: z.coerce.number().int().min(1980).max(2100),
-  isActive: optionalText,
+  isActive: checkboxField,
 });
 
 function toData(input: z.infer<typeof schema>) {
@@ -22,7 +22,7 @@ function toData(input: z.infer<typeof schema>) {
     program: input.program,
     startYear: input.startYear,
     endYear: input.endYear,
-    isActive: input.isActive === "on",
+    isActive: input.isActive,
   };
 }
 

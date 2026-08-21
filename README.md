@@ -1,0 +1,163 @@
+# Academics SODM
+
+An internal record platform for the School of Digital Marketing — one place for
+everything the department needs to keep track of, and one click to get it out as
+a spreadsheet when annual or accreditation paperwork is due.
+
+Faculty enter records as things happen. The HOD sees all of it, approves what
+feeds reporting, and controls who can see what.
+
+## What it tracks
+
+| Module | What it holds |
+| --- | --- |
+| **Events** | Departmental, campus and external events — dates, venue, faculty and guest organisers, HOD approval |
+| **Student achievements** | Participation, wins and certificates, linked to an event or a named external competition |
+| **Faculty achievements** | Publications, awards, certifications and training attended |
+| **Batches & students** | Cohorts and their rosters, plus a student profile page pulling every module together |
+| **Mentorship** | Mentor–mentee pairings with a chronological meeting log |
+| **Session plan vs class delivery** | Planned sessions against what was actually delivered, with variance |
+| **Student special care & needs** | Sensitive welfare records and follow-ups — **restricted access** |
+| **Placements & internships** | Company, role, package and offer status per student |
+| **Alumni** | Where graduated students went next |
+| **Timetable** | A weekly schedule per faculty member |
+| **Reports & export** | Department totals and a formatted `.xlsx` export per module |
+
+Attachments (certificates, event photos, session plan PDFs) can be added to any
+record, and every file is **backed up to Google Drive** automatically.
+
+## Who can see what
+
+There are two roles — **Faculty** and **HOD/Admin** — plus one independent flag,
+**special care access**, so a faculty counsellor can be trusted with welfare
+records without being made an admin.
+
+| | Faculty | Faculty + special care | HOD / Admin |
+| --- | --- | --- | --- |
+| Events, student & faculty achievements | View all; edit own | same | Everything, plus approve/reject |
+| Batches, students, placements, alumni, timetable | View and edit | same | Everything, plus delete |
+| Mentorship | Own mentees only | same | Whole department; assigns mentors |
+| Session plan & delivery | Own subjects only | same | Any subject |
+| **Special care** | **No access** | Full access | Full access |
+| Users & access, Excel export | No access | No access | Full access |
+
+Permission is enforced in every server action before the database is touched.
+Hidden menu items and the middleware redirect are conveniences, not the
+boundary. All special-care reads and writes go through a single module
+(`src/lib/specialCare.ts`) that re-checks access on every call, so no future
+change can reach that data through a generic helper by accident.
+
+## Running it locally
+
+Requires Node 20+ and a PostgreSQL database.
+
+```bash
+npm install
+cp .env.example .env          # then fill in DATABASE_URL
+npm run db:push               # create the tables
+npm run db:seed               # optional: demo data
+npm run dev                   # http://localhost:3000
+```
+
+The seed prints four demo sign-ins (password `sodm12345`): the HOD, a faculty
+counsellor with special-care access, and two plain faculty members — enough to
+see the access rules working from each side.
+
+Useful scripts: `npm run db:studio` (browse data), `npm run typecheck`,
+`npm run build`.
+
+## Deploying
+
+Built for **Vercel + Neon Postgres**, both of which have a free tier that
+comfortably covers a department.
+
+1. Create a Neon project and copy its connection string.
+2. Import this repository into Vercel.
+3. Set the environment variables from `.env.example` in the Vercel project.
+4. Add a **Vercel Blob** store to the project — this sets `BLOB_READ_WRITE_TOKEN`
+   automatically and is what stores uploaded files.
+5. Deploy, then run `npm run db:push` once against the production database.
+6. Create the first HOD account (see below), sign in, and add everyone else from
+   **Users & access**.
+
+`vercel.json` already registers the nightly cron that retries failed Drive
+backups.
+
+### Creating the first account
+
+The app has no public sign-up — the first admin is created directly:
+
+```bash
+npm run db:seed     # demo data, or:
+npx prisma studio   # add one User row by hand with role = ADMIN
+```
+
+Passwords are bcrypt hashes; the easiest route is to seed, sign in as the HOD,
+create the real accounts from **Users & access**, then delete the demo ones.
+
+## Google Drive backup
+
+Every uploaded file is stored in Vercel Blob (what the app serves) **and**
+copied to a department Google Drive folder, so records survive independently of
+the hosting account and stay browsable by staff without signing in.
+
+**Setup**
+
+1. In Google Cloud, create a project and enable the **Google Drive API**.
+2. Create a **service account** and download its JSON key.
+3. Paste that JSON into `GOOGLE_SERVICE_ACCOUNT_KEY` as a single line.
+4. In Drive, create two folders and share both with the service account's
+   `client_email` as **Editor**:
+   - a general department folder → `GOOGLE_DRIVE_ROOT_FOLDER_ID`
+   - a **separate restricted folder**, shared with the HOD only →
+     `GOOGLE_DRIVE_RESTRICTED_FOLDER_ID`
+5. Set `CRON_SECRET` to any long random string.
+
+The folder ID is the last part of the folder's URL in Drive.
+
+**How it behaves**
+
+- Files land in `<Module>/<Year>/`, named so a file found in Drive alone is
+  still traceable back to its record.
+- Special-care attachments go to the restricted folder — never the general one.
+  If that folder is not configured, the mirror refuses rather than falling back.
+- Mirroring happens in the background: a Drive outage never fails an upload.
+- Anything not yet confirmed is retried nightly, and listed under
+  **Reports → Drive backup status** so gaps are visible rather than silent.
+- Deleting a file in the app leaves the Drive copy in place. The backup is
+  append-only by design; clearing it is a deliberate manual step in Drive.
+
+Without these variables the app works normally — uploads simply show as
+"Drive backup pending" and the reports page explains why.
+
+## Testing
+
+```bash
+npm run build && npx next start -p 3100     # in one terminal
+npx playwright test                          # in another
+```
+
+The suite is deliberately small and covers the things that must never break
+quietly: sign-in, that plain faculty cannot reach special-care records by nav
+or by URL, that a counsellor can without being an admin, that exports are
+HOD-only, and one full create-an-event round trip.
+
+## How it is put together
+
+Next.js 15 (App Router) with server actions, Prisma over PostgreSQL, Tailwind,
+and a small set of hand-rolled UI primitives in `src/components/ui`.
+
+Sessions are stored in the database rather than signed into a cookie, so
+deactivating someone or revoking their special-care access takes effect on their
+very next request instead of whenever a token would have expired. Only a hash of
+each session token is stored.
+
+```
+prisma/schema.prisma       every module's data model
+src/lib/auth.ts            sign-in, sessions, requireUser / requireAdmin
+src/lib/rbac.ts            the permission helpers every action calls
+src/lib/specialCare.ts     the restricted data layer for welfare records
+src/lib/drive.ts           the Google Drive backup mirror
+src/lib/actions/           one server-action module per feature
+src/app/(dashboard)/       the app itself, one folder per module
+```
