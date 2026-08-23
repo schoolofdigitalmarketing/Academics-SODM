@@ -1,7 +1,7 @@
 import "server-only";
 
 import { Readable } from "node:stream";
-import { google } from "googleapis";
+import { auth as googleAuth, drive as driveApi } from "@googleapis/drive";
 
 import { prisma } from "@/lib/prisma";
 
@@ -44,14 +44,14 @@ function driveClient() {
   if (!raw) throw new Error("GOOGLE_SERVICE_ACCOUNT_KEY is not set");
 
   const credentials = JSON.parse(raw) as { client_email: string; private_key: string };
-  const auth = new google.auth.JWT({
+  const auth = new googleAuth.JWT({
     email: credentials.client_email,
     // Vercel env vars store newlines escaped; restore them.
     key: credentials.private_key.replace(/\\n/g, "\n"),
     scopes: SCOPES,
   });
 
-  return google.drive({ version: "v3", auth });
+  return driveApi({ version: "v3", auth });
 }
 
 type Drive = ReturnType<typeof driveClient>;

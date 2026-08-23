@@ -53,8 +53,8 @@ Requires Node 20+ and a PostgreSQL database.
 
 ```bash
 npm install
-cp .env.example .env          # then fill in DATABASE_URL
-npm run db:push               # create the tables
+cp .env.example .env          # then fill in DATABASE_URL and DIRECT_URL
+npx prisma migrate deploy     # create the tables
 npm run db:seed               # optional: demo data
 npm run dev                   # http://localhost:3000
 ```
@@ -64,24 +64,39 @@ counsellor with special-care access, and two plain faculty members — enough to
 see the access rules working from each side.
 
 Useful scripts: `npm run db:studio` (browse data), `npm run typecheck`,
-`npm run build`.
+`npm run build`. After changing `prisma/schema.prisma`, create a migration with
+`npm run db:migrate` and commit it — deploys apply migrations automatically, so
+an uncommitted schema change will not reach production.
 
 ## Deploying
 
 Built for **Vercel + Neon Postgres**, both of which have a free tier that
 comfortably covers a department.
 
-1. Create a Neon project and copy its connection string.
+1. Create a Neon project. Copy **both** connection strings it offers:
+   the **pooled** one into `DATABASE_URL`, the **direct** one into `DIRECT_URL`.
+   Serverless functions open many short-lived connections and will exhaust a
+   direct connection; migrations, conversely, need a real session.
 2. Import this repository into Vercel.
 3. Set the environment variables from `.env.example` in the Vercel project.
 4. Add a **Vercel Blob** store to the project — this sets `BLOB_READ_WRITE_TOKEN`
    automatically and is what stores uploaded files.
-5. Deploy, then run `npm run db:push` once against the production database.
+5. Deploy. The build runs `prisma migrate deploy`, so the tables are created on
+   the first deploy and kept up to date on every one after — there is no manual
+   database step.
 6. Create the first HOD account (see below), sign in, and add everyone else from
    **Users & access**.
 
 `vercel.json` already registers the nightly cron that retries failed Drive
-backups.
+backups, and skips the Playwright browser download during the build.
+
+**A note on function size.** Vercel allows 250 MB unzipped per serverless
+function, and anything listed in `serverExternalPackages` (in `next.config.ts`)
+is copied in whole with no tree-shaking. Only `@prisma/client` is listed there,
+because its query engine is a native binary that cannot be bundled. Adding a
+large library to that list — an earlier version of this app listed the 116 MB
+`googleapis` meta-package — will break the build. Prefer a single-API package
+(`@googleapis/drive`) and let Next bundle it.
 
 ### Creating the first account
 
@@ -91,6 +106,9 @@ The app has no public sign-up — the first admin is created directly:
 npm run db:seed     # demo data, or:
 npx prisma studio   # add one User row by hand with role = ADMIN
 ```
+
+Point `DATABASE_URL` at the production database when running either against
+Neon rather than your local copy.
 
 Passwords are bcrypt hashes; the easiest route is to seed, sign in as the HOD,
 create the real accounts from **Users & access**, then delete the demo ones.
