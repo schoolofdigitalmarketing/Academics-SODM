@@ -100,18 +100,31 @@ large library to that list — an earlier version of this app listed the 116 MB
 
 ### Creating the first account
 
-The app has no public sign-up — the first admin is created directly:
+There is no public sign-up, so a freshly deployed database has a full schema
+and no users. Create the first HOD account with:
 
 ```bash
-npm run db:seed     # demo data, or:
-npx prisma studio   # add one User row by hand with role = ADMIN
+npm run create-admin
 ```
 
-Point `DATABASE_URL` at the production database when running either against
-Neon rather than your local copy.
+It prompts for name, email, password (not echoed) and designation, and creates
+a single ADMIN user — no demo data. It refuses to overwrite an existing email,
+and prints which database host it wrote to so there is no doubt whether it hit
+Neon or your local copy.
 
-Passwords are bcrypt hashes; the easiest route is to seed, sign in as the HOD,
-create the real accounts from **Users & access**, then delete the demo ones.
+To point it at production for the one command:
+
+```bash
+DATABASE_URL="<neon-pooled>" DIRECT_URL="<neon-direct>" npm run create-admin
+```
+
+Every field can also be supplied from the environment — `ADMIN_NAME`,
+`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_DESIGNATION` — and whatever is set is
+not prompted for.
+
+Then sign in and add the rest of the department from **Users & access**. Use
+`npm run db:seed` only for local development; it writes demo students, events
+and care records that do not belong in production.
 
 ## Google Drive backup
 

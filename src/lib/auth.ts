@@ -3,10 +3,13 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import bcrypt from "bcryptjs";
 import type { Role } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+
+// Re-exported so existing callers are unchanged; the implementation lives in
+// a server-only-free module the create-admin CLI can import too.
+export { hashPassword, verifyPassword } from "@/lib/password";
 
 const COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "sodm_session";
 const SESSION_DAYS = 14;
@@ -29,14 +32,6 @@ export type SessionUser = {
  */
 function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
-}
-
-export async function hashPassword(plain: string) {
-  return bcrypt.hash(plain, 12);
-}
-
-export async function verifyPassword(plain: string, hash: string) {
-  return bcrypt.compare(plain, hash);
 }
 
 export async function createSession(userId: string) {
