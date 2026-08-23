@@ -2,4 +2,4 @@ e2e/
 playwright.config.ts
 test-results/
 playwright-report/
-scripts/
+scripts/create-admin.ts

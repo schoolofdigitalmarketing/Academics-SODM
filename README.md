@@ -76,7 +76,13 @@ comfortably covers a department.
 1. Create a Neon project. Copy **both** connection strings it offers:
    the **pooled** one into `DATABASE_URL`, the **direct** one into `DIRECT_URL`.
    Serverless functions open many short-lived connections and will exhaust a
-   direct connection; migrations, conversely, need a real session.
+   direct connection; migrations, conversely, need a real session and cannot
+   run through a pooler at all.
+
+   `DIRECT_URL` is recommended but not required — if it is missing and
+   `DATABASE_URL` points at a pooled Neon endpoint, the build derives the
+   direct endpoint from it (Neon's pooled host is the direct host with
+   `-pooler` inserted) and says so in the log.
 2. Import this repository into Vercel.
 3. Set the environment variables from `.env.example` in the Vercel project.
 4. Add a **Vercel Blob** store to the project — this sets `BLOB_READ_WRITE_TOKEN`
