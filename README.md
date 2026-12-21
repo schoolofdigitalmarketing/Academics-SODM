@@ -22,24 +22,33 @@ feeds reporting, and controls who can see what.
 | **Alumni** | Where graduated students went next |
 | **Timetable** | A weekly schedule per faculty member |
 | **Reports & export** | Department totals and a formatted `.xlsx` export per module |
+| **Monthly report** | Each school's month: delivery percentages, student and faculty counts, per-faculty productivity and the narrative blocks |
+| **Director's Presentation** | The campus-wide monthly deck, built from those submissions and exported as a 22-slide PowerPoint |
 
 Attachments (certificates, event photos, session plan PDFs) can be added to any
 record, and every file is **backed up to Google Drive** automatically.
 
 ## Who can see what
 
-There are two roles — **Faculty** and **HOD/Admin** — plus one independent flag,
-**special care access**, so a faculty counsellor can be trusted with welfare
-records without being made an admin.
+There are three roles — **Faculty**, **HOD/Admin** and **Director** — plus one
+independent flag, **special care access**, so a faculty counsellor can be
+trusted with welfare records without being made an admin.
 
-| | Faculty | Faculty + special care | HOD / Admin |
-| --- | --- | --- | --- |
-| Events, student & faculty achievements | View all; edit own | same | Everything, plus approve/reject |
-| Batches, students, placements, alumni, timetable | View and edit | same | Everything, plus delete |
-| Mentorship | Own mentees only | same | Whole department; assigns mentors |
-| Session plan & delivery | Own subjects only | same | Any subject |
-| **Special care** | **No access** | Full access | Full access |
-| Users & access, Excel export | No access | No access | Full access |
+A Dean/HOD is an HOD/Admin with a school attached; that school is the one whose
+monthly report they file. The Director is campus-wide and deliberately **not** a
+superset of HOD/Admin: they see every school's figures and nobody's welfare
+records, and they cannot manage users.
+
+| | Faculty | Faculty + special care | HOD / Admin | Director |
+| --- | --- | --- | --- | --- |
+| Events, student & faculty achievements | View all; edit own | same | Everything, plus approve/reject | No access |
+| Batches, students, placements, alumni, timetable | View and edit | same | Everything, plus delete | No access |
+| Mentorship | Own mentees only | same | Whole department; assigns mentors | No access |
+| Session plan & delivery | Own subjects only | same | Any subject | No access |
+| **Special care** | **No access** | Full access | Full access | **No access** |
+| Users & access, Excel export | No access | No access | Full access | No access |
+| Monthly report | No access | No access | Their own school | Read-only, every school |
+| Director's Presentation & PowerPoint export | No access | No access | No access | Full access |
 
 Permission is enforced in every server action before the database is touched.
 Hidden menu items and the middleware redirect are conveniences, not the
@@ -132,6 +141,46 @@ Then sign in and add the rest of the department from **Users & access**. Use
 `npm run db:seed` only for local development; it writes demo students, events
 and care records that do not belong in production.
 
+### Setting up the campus
+
+The Director's Presentation rolls up all eleven AAFT schools, and a fresh
+database has none of them. Create them with:
+
+```bash
+npm run setup-campus
+```
+
+It writes the schools and nothing else — no accounts, no passwords, no demo
+month — and is safe to re-run. School names are set on create only, so a school
+renamed on **Schools** keeps that name. Against production:
+
+```bash
+DATABASE_URL="<neon-pooled>" DIRECT_URL="<neon-direct>" npm run setup-campus
+```
+
+Then, from **Users & access**:
+
+1. Create the Director — role **Director**, no school.
+2. Create each Dean/HOD — role **HOD / Admin**, with their school set.
+3. On **Settings → Branding**, set the Director's name and upload the AAFT logo.
+
+Do **not** run `npm run db:seed:deck` against production. That is the demo seed
+for local work: it creates a Director and ten dean accounts that all share one
+published password, and fills September 2026 with transcribed figures and
+invented faculty names.
+
+### Fonts for the exported deck
+
+PowerPoint stores font *names*, not the fonts themselves, so the exported deck
+only looks right on a machine that has them. Georgia and Comic Sans MS already
+ship with Windows and Office for Mac. These are the one-time installs on the
+Director's machine:
+
+**Poppins**, **League Spartan**, **DM Sans**, **Barlow** (Google Fonts) and
+**Glacial Indifference** (free download). The app lists them on the Director's
+Presentation page too. The source deck's table font, Canva Sans, is Canva-only
+and cannot be installed anywhere; Poppins stands in for it.
+
 ## Google Drive backup
 
 Every uploaded file is stored in Vercel Blob (what the app serves) **and**
@@ -177,7 +226,10 @@ npx playwright test                          # in another
 The suite is deliberately small and covers the things that must never break
 quietly: sign-in, that plain faculty cannot reach special-care records by nav
 or by URL, that a counsellor can without being an admin, that exports are
-HOD-only, and one full create-an-event round trip.
+HOD-only, and one full create-an-event round trip. For the deck: that only the
+Director can export it, that a dean sees only their own school, that the
+Director cannot reach special care, that a dean's submission crosses the
+account line into the deck, and that locking a month holds.
 
 ## How it is put together
 
@@ -196,5 +248,6 @@ src/lib/rbac.ts            the permission helpers every action calls
 src/lib/specialCare.ts     the restricted data layer for welfare records
 src/lib/drive.ts           the Google Drive backup mirror
 src/lib/actions/           one server-action module per feature
+src/lib/deck/              the Director's deck: geometry, type, data and the pptx builder
 src/app/(dashboard)/       the app itself, one folder per module
 ```

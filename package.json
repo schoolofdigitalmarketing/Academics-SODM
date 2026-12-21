@@ -16,6 +16,7 @@
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
     "db:seed:deck": "tsx --env-file-if-exists=.env prisma/seed-deck.ts",
     "create-admin": "tsx --env-file-if-exists=.env scripts/create-admin.ts",
+    "setup-campus": "tsx --env-file-if-exists=.env scripts/setup-campus.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },

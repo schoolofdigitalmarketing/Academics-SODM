@@ -146,3 +146,53 @@ test("locking a month stops a dean editing it", async ({ page }) => {
   await page.getByRole("button", { name: "Unlock month" }).click();
   await expect(page.getByRole("button", { name: "Lock month" })).toBeVisible();
 });
+
+/**
+ * A fresh production database has no Director and no dean attached to a school,
+ * so Users & access has to be able to make both. The school belongs to a
+ * Dean/HOD alone: moving someone out of that role must drop it rather than
+ * leave a stale attachment behind.
+ */
+test("Users & access can set the Director role and a dean's school", async ({ page }) => {
+  await signIn(page, USERS.sodmHod);
+  await page.goto("/users");
+
+  // The role list has to offer Director, or no Director can ever be created.
+  await page.getByRole("link", { name: "Add user" }).click();
+  await expect(page.locator('select[name="role"] option[value="DIRECTOR"]')).toHaveCount(1);
+
+  // Selecting Director disables the school picker: the Director covers them all.
+  await page.selectOption('select[name="role"]', "DIRECTOR");
+  await expect(page.locator('select[name="schoolId"]')).toBeDisabled();
+  await page.selectOption('select[name="role"]', "ADMIN");
+  await expect(page.locator('select[name="schoolId"]')).toBeEnabled();
+
+  // The seeded SOA dean: moving them to Faculty must clear the school.
+  await page.goto("/users");
+  await page.getByRole("row", { name: new RegExp(USERS.soaDean) })
+    .getByRole("link", { name: "Manage" })
+    .click();
+  await expect(page.locator('select[name="schoolId"]')).toHaveValue(/.+/);
+  const school = await page.locator('select[name="schoolId"]').inputValue();
+
+  await page.selectOption('select[name="role"]', "FACULTY");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForURL("**/users");
+
+  await page.getByRole("row", { name: new RegExp(USERS.soaDean) })
+    .getByRole("link", { name: "Manage" })
+    .click();
+  await expect(page.locator('select[name="schoolId"]')).toHaveValue("");
+
+  // Put the dean back, so the rest of the suite finds the month as it was.
+  await page.selectOption('select[name="role"]', "ADMIN");
+  await page.selectOption('select[name="schoolId"]', school);
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForURL("**/users");
+
+  await page.getByRole("row", { name: new RegExp(USERS.soaDean) })
+    .getByRole("link", { name: "Manage" })
+    .click();
+  await expect(page.locator('select[name="schoolId"]')).toHaveValue(school);
+  await expect(page.locator('select[name="role"]')).toHaveValue("ADMIN");
+});

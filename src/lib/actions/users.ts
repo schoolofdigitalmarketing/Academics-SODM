@@ -12,10 +12,34 @@ const baseSchema = z.object({
   name: z.string().trim().min(2, "Enter a name."),
   email: z.string().trim().email("Enter a valid email."),
   designation: optionalText,
-  role: z.enum(["ADMIN", "FACULTY"]),
+  role: z.enum(["ADMIN", "FACULTY", "DIRECTOR"]),
+  // Only a Dean/HOD has one. The form disables the select for every other
+  // role, and a disabled control submits nothing at all, so the field has to
+  // tolerate being absent as well as empty.
+  schoolId: optionalText.optional(),
   specialCareAccess: checkboxField,
   isActive: checkboxField,
 });
+
+/**
+ * A school belongs to a Dean/HOD and nobody else. The Director covers the whole
+ * campus, and faculty file no monthly report — so switching someone out of ADMIN
+ * clears the school rather than leaving a stale one attached.
+ */
+function schoolFor(role: string, schoolId: string | null | undefined) {
+  return role === "ADMIN" ? (schoolId || null) : null;
+}
+
+/**
+ * An ADMIN always holds special-care access; the flag exists so a non-admin
+ * counsellor can hold it too. The Director never does: the deck is campus-wide
+ * figures, and DIRECTOR is deliberately not a superset of ADMIN.
+ */
+function specialCareFor(role: string, checked: boolean) {
+  if (role === "ADMIN") return true;
+  if (role === "DIRECTOR") return false;
+  return checked;
+}
 
 const createSchema = baseSchema.extend({
   password: z.string().min(8, "Passwords must be at least 8 characters."),
@@ -27,16 +51,15 @@ export async function createUser(_prev: ActionState, formData: FormData): Promis
 
   const state = await runAction(async () => {
     await requireAdmin();
-    const { password, specialCareAccess, isActive, email, ...rest } = parsed.data;
+    const { password, specialCareAccess, isActive, email, schoolId, ...rest } = parsed.data;
 
     await prisma.user.create({
       data: {
         ...rest,
         email: email.toLowerCase(),
         passwordHash: await hashPassword(password),
-        // An ADMIN always holds special-care access; the flag exists so a
-        // non-admin counsellor can hold it too.
-        specialCareAccess: rest.role === "ADMIN" || specialCareAccess,
+        schoolId: schoolFor(rest.role, schoolId),
+        specialCareAccess: specialCareFor(rest.role, Boolean(specialCareAccess)),
         isActive,
       },
     });
@@ -54,7 +77,7 @@ export async function updateUser(_prev: ActionState, formData: FormData): Promis
 
   const state = await runAction(async () => {
     const admin = await requireAdmin();
-    const { specialCareAccess, isActive: active, email, ...rest } = parsed.data;
+    const { specialCareAccess, isActive: active, email, schoolId, ...rest } = parsed.data;
 
     // Don't let the last admin lock everyone out of user management.
     if (id === admin.id && (rest.role !== "ADMIN" || !active)) {
@@ -66,7 +89,8 @@ export async function updateUser(_prev: ActionState, formData: FormData): Promis
       data: {
         ...rest,
         email: email.toLowerCase(),
-        specialCareAccess: rest.role === "ADMIN" || specialCareAccess === "on",
+        schoolId: schoolFor(rest.role, schoolId),
+        specialCareAccess: specialCareFor(rest.role, Boolean(specialCareAccess)),
         isActive: active,
       },
     });

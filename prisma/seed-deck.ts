@@ -17,6 +17,7 @@
  * blocks are representative text in the deck's register, not a transcript of
  * what any dean actually wrote.
  */
+import { upsertCampusSchools } from "../src/lib/deck/campus-setup";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
@@ -28,8 +29,6 @@ const PREVIOUS = { year: 2026, month: 8 };
 
 type SchoolSpec = {
   code: string;
-  deckLabel: string;
-  deckGroup: string;
   /** Delivery bars: syllabus, assignment, attendance, internal assessment. */
   delivery: [number, number, number, number];
   /** Students: total, degree, diploma, certificate. */
@@ -50,15 +49,13 @@ type SchoolSpec = {
 };
 
 /**
- * In the Director's deck order. SODA sits last because that is where the
- * campus tables put it, while its slide still pairs with SOC: schools share a
- * slide by `deckGroup`, and a group takes the position of its first member.
+ * September 2026 for each school, keyed by code and listed in the same order as
+ * CAMPUS_SCHOOLS, which is where the deck's structure lives — labels, pairing
+ * and slide order. These are the month's figures only.
  */
 const SCHOOLS: SchoolSpec[] = [
   {
     code: "SOA",
-    deckLabel: "SOA",
-    deckGroup: "SOA",
     delivery: [44, 43, 64, 75],
     students: [707, 637, 70, 0],
     faculty: [24, 0, 1],
@@ -85,8 +82,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SOC",
-    deckLabel: "SOC & SODA",
-    deckGroup: "SOC_SODA",
     delivery: [42, 40, 50, 75],
     students: [321, 321, 0, 0],
     faculty: [8, 2, 2],
@@ -109,8 +104,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SOM",
-    deckLabel: "SOM",
-    deckGroup: "SOM",
     delivery: [66, 50, 65, 80],
     students: [311, 237, 63, 11],
     faculty: [9, 1, 4],
@@ -127,8 +120,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SOAPRE",
-    deckLabel: "SOAPRE",
-    deckGroup: "SOAPRE",
     delivery: [42, 40, 67, 80],
     students: [277, 152, 125, 0],
     faculty: [8, 0, 0],
@@ -144,8 +135,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SOJMC",
-    deckLabel: "SOJMC",
-    deckGroup: "SOJMC",
     delivery: [40, 35, 72, 80],
     students: [262, 258, 0, 4],
     faculty: [7, 0, 0],
@@ -161,8 +150,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "AAFT ST",
-    deckLabel: "AAFT ST",
-    deckGroup: "AAFTST",
     delivery: [88, 80, 74, 80],
     // The source deck prints 217 students but gauges of 0 / 172 / 12, which sum
     // to 184 — 33 students unaccounted for. The platform refuses a split that
@@ -182,8 +169,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SODM",
-    deckLabel: "SODM",
-    deckGroup: "SODM",
     delivery: [30, 50, 55, 80],
     students: [154, 99, 54, 1],
     faculty: [6, 0, 1],
@@ -206,8 +191,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SOP",
-    deckLabel: "SOP",
-    deckGroup: "SOP",
     delivery: [50, 50, 77, 80],
     students: [160, 66, 92, 2],
     faculty: [7, 1, 1],
@@ -223,8 +206,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SODSAI",
-    deckLabel: "SODSAI",
-    deckGroup: "SODSAI",
     delivery: [35, 20, 65, 80],
     students: [95, 72, 23, 0],
     faculty: [6, 0, 0],
@@ -240,8 +221,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SOFA",
-    deckLabel: "SOFA",
-    deckGroup: "SOFA",
     delivery: [53, 55, 60, 80],
     students: [115, 115, 0, 0],
     faculty: [4, 0, 0],
@@ -257,8 +236,6 @@ const SCHOOLS: SchoolSpec[] = [
   },
   {
     code: "SODA",
-    deckLabel: "SOC & SODA",
-    deckGroup: "SOC_SODA",
     delivery: [42, 40, 60, 75],
     students: [28, 28, 0, 0],
     faculty: [2, 0, 0],
@@ -346,23 +323,7 @@ export async function seedDeck(prisma: PrismaClient) {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
 
   console.log("Seeding schools…");
-  const schoolByCode = new Map<string, string>();
-  for (const [index, spec] of SCHOOLS.entries()) {
-    const school = await prisma.school.upsert({
-      where: { code: spec.code },
-      // `name` is only set on create: a department that has typed the full name
-      // in should not lose it to a reseed.
-      create: {
-        code: spec.code,
-        name: spec.code,
-        deckLabel: spec.deckLabel,
-        deckGroup: spec.deckGroup,
-        deckOrder: index,
-      },
-      update: { deckLabel: spec.deckLabel, deckGroup: spec.deckGroup, deckOrder: index },
-    });
-    schoolByCode.set(spec.code, school.id);
-  }
+  const schoolByCode = await upsertCampusSchools(prisma);
 
   const sodmId = schoolByCode.get("SODM")!;
 

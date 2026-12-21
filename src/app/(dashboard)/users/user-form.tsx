@@ -10,9 +10,12 @@ import { FormShell } from "@/components/form-shell";
 export function UserForm({
   action,
   user,
+  schools,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   user?: User;
+  /** The campus schools, so a Dean/HOD can be attached to theirs. */
+  schools: { id: string; code: string; name: string }[];
 }) {
   const [role, setRole] = useState<string>(user?.role ?? "FACULTY");
 
@@ -41,6 +44,26 @@ export function UserForm({
           <Select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="FACULTY">Faculty</option>
             <option value="ADMIN">HOD / Admin</option>
+            <option value="DIRECTOR">Director</option>
+          </Select>
+        </Field>
+        <Field
+          label="School"
+          hint={
+            role === "ADMIN"
+              ? "Which school's monthly report they file. Leave blank for a campus-wide admin."
+              : role === "DIRECTOR"
+                ? "The Director covers every school, so this stays blank."
+                : "Only a Dean/HOD files a monthly report."
+          }
+        >
+          <Select name="schoolId" defaultValue={user?.schoolId ?? ""} disabled={role !== "ADMIN"}>
+            <option value="">No school</option>
+            {schools.map((school) => (
+              <option key={school.id} value={school.id}>
+                {school.name === school.code ? school.code : `${school.code} — ${school.name}`}
+              </option>
+            ))}
           </Select>
         </Field>
         {user ? null : (
@@ -56,7 +79,7 @@ export function UserForm({
             type="checkbox"
             name="specialCareAccess"
             defaultChecked={user?.specialCareAccess}
-            disabled={role === "ADMIN"}
+            disabled={role !== "FACULTY"}
             className="mt-0.5 h-4 w-4 rounded border-slate-300"
           />
           <span>
@@ -64,7 +87,9 @@ export function UserForm({
             <span className="block text-xs text-slate-500">
               {role === "ADMIN"
                 ? "Admins always have this access."
-                : "Grant this only to counsellors — it exposes sensitive personal notes."}
+                : role === "DIRECTOR"
+                  ? "The Director's deck is campus-wide figures, never personal notes."
+                  : "Grant this only to counsellors — it exposes sensitive personal notes."}
             </span>
           </span>
         </label>
