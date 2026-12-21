@@ -2,11 +2,13 @@ import { LogOut } from "lucide-react";
 
 import { logout } from "@/lib/actions/auth";
 import { requireUser } from "@/lib/auth";
-import { canAccessSpecialCare, isAdmin } from "@/lib/rbac";
+import { canAccessSpecialCare, canEditMonthlyReport, isAdmin, isDirector } from "@/lib/rbac";
 import { Sidebar } from "@/components/nav/sidebar";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  const canFileMonthlyReport =
+    isDirector(user) || (user.schoolId ? canEditMonthlyReport(user, user.schoolId) : false);
 
   return (
     <div className="flex min-h-screen">
@@ -17,7 +19,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </div>
           <span className="text-sm font-semibold text-slate-900">Academics SODM</span>
         </div>
-        <Sidebar isAdmin={isAdmin(user)} canSeeSpecialCare={canAccessSpecialCare(user)} />
+        <Sidebar
+          isAdmin={isAdmin(user)}
+          isDirector={isDirector(user)}
+          canFileMonthlyReport={canFileMonthlyReport}
+          canSeeSpecialCare={canAccessSpecialCare(user)}
+        />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -27,7 +34,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <div className="text-right leading-tight">
               <p className="text-sm font-medium text-slate-800">{user.name}</p>
               <p className="text-xs text-slate-500">
-                {user.role === "ADMIN" ? "HOD / Admin" : user.designation ?? "Faculty"}
+                {user.role === "DIRECTOR"
+                  ? "Director"
+                  : user.role === "ADMIN"
+                    ? user.designation ?? "HOD / Admin"
+                    : user.designation ?? "Faculty"}
                 {user.role !== "ADMIN" && user.specialCareAccess ? " · Counsellor" : ""}
               </p>
             </div>

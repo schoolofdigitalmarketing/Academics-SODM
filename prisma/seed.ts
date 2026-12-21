@@ -7,6 +7,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { seedDeck } from "./seed-deck";
+
 const prisma = new PrismaClient();
 
 const DEMO_PASSWORD = "sodm12345";
@@ -35,8 +37,13 @@ async function main() {
   await prisma.alumniProfile.deleteMany();
   await prisma.student.deleteMany();
   await prisma.batch.deleteMany();
+  await prisma.deckGroupOverride.deleteMany();
+  await prisma.monthlyDeck.deleteMany();
+  await prisma.facultyProductivity.deleteMany();
+  await prisma.monthlyReport.deleteMany();
   await prisma.session.deleteMany();
   await prisma.user.deleteMany();
+  await prisma.school.deleteMany();
 
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
 
@@ -450,12 +457,18 @@ async function main() {
     },
   });
 
+  // The campus-wide layer: the 11 schools, the Director, the deans and a full
+  // September 2026 month for the deck.
+  const deck = await seedDeck(prisma);
+
   console.log("\nSeeded. Sign in with any of these (password: %s):", DEMO_PASSWORD);
   console.table([
-    { email: hod.email, role: "HOD / Admin", specialCare: "yes" },
+    { email: deck.director, role: "Director (campus-wide)", specialCare: "no" },
+    { email: hod.email, role: "HOD / Admin · SODM dean", specialCare: "yes" },
     { email: counsellor.email, role: "Faculty (counsellor)", specialCare: "yes" },
     { email: faculty1.email, role: "Faculty", specialCare: "no" },
     { email: faculty2.email, role: "Faculty", specialCare: "no" },
+    { email: "dean.<code>@aaft.test", role: `Dean × ${deck.deans.length}`, specialCare: "no" },
   ]);
 }
 

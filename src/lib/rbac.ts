@@ -48,3 +48,48 @@ export class ForbiddenError extends Error {
 export function assert(condition: boolean, message?: string): asserts condition {
   if (!condition) throw new ForbiddenError(message);
 }
+
+// ---------------------------------------------------------------------------
+// Director's Presentation
+// ---------------------------------------------------------------------------
+
+/**
+ * The Director is campus-wide but is deliberately NOT a superset of ADMIN.
+ *
+ * Making `isAdmin` true for DIRECTOR would have silently widened
+ * `canAccessSpecialCare` — a campus-level account would have picked up SODM's
+ * restricted counselling records on the way past. The Director's remit is the
+ * monthly reports and the deck, and that is all these helpers grant.
+ */
+export function isDirector(user: SessionUser) {
+  return user.role === "DIRECTOR";
+}
+
+/** Only the Director exports the deck: it carries every school's figures. */
+export function canExportDeck(user: SessionUser) {
+  return isDirector(user);
+}
+
+/** The Director reads every school's report; a dean reads only their own. */
+export function canViewMonthlyReport(user: SessionUser, schoolId: string) {
+  return isDirector(user) || (isAdmin(user) && user.schoolId === schoolId);
+}
+
+/**
+ * Deans file for their own school. The Director can edit any school's figures —
+ * they own the deck and need to be able to fix a number before a presentation
+ * rather than chase a dean at the last minute.
+ */
+export function canEditMonthlyReport(user: SessionUser, schoolId: string) {
+  return isDirector(user) || (isAdmin(user) && user.schoolId === schoolId);
+}
+
+/** Deck-level settings — the period, the campus footer, locking the month. */
+export function canManageDeck(user: SessionUser) {
+  return isDirector(user);
+}
+
+/** The AAFT logo and default director name are campus branding. */
+export function canManageBranding(user: SessionUser) {
+  return isDirector(user) || isAdmin(user);
+}

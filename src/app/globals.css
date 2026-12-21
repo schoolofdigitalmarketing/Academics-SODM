@@ -19,3 +19,33 @@ body {
   color: #1a1c21;
   font-family: var(--font-sans);
 }
+
+/* ---------------------------------------------------------------------------
+   Director's deck preview.
+
+   The slides are laid out on the same 1920x1080 grid the .pptx builder uses
+   (src/lib/deck/layout.ts). Container query units scale that canvas down to
+   whatever width it is given, so the preview and the export cannot drift.
+   --------------------------------------------------------------------------- */
+.deck-slide {
+  container-type: size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.deck-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: top left;
+  transform: scale(calc(100cqw / 1920));
+}
+
+.deck-canvas * {
+  box-sizing: border-box;
+}

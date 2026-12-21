@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   // Neon gives two connection strings. Serverless functions open many short
   // connections, so runtime queries go through the POOLED one; migrations
   // need a real session and go direct.
@@ -19,8 +19,17 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 enum Role {
-  ADMIN // HOD / department admin
+  /// Campus-wide. Sees every school's monthly report and exports the deck.
+  /// Deliberately NOT a superset of ADMIN — see src/lib/rbac.ts.
+  DIRECTOR
+  ADMIN // HOD / dean / department admin, scoped to `schoolId`
   FACULTY
+}
+
+enum ReportStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED // sent back by the Director for another pass
 }
 
 enum EventType {
@@ -124,9 +133,17 @@ model User {
   /// A faculty counsellor can hold this without being promoted to ADMIN.
   specialCareAccess Boolean @default(false)
 
+  /// The school this person reports for. Null for accounts that belong to
+  /// no single school (the Director, and SODM-only faculty predating this).
+  schoolId String?
+  school   School? @relation(fields: [schoolId], references: [id])
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  submittedReports MonthlyReport[] @relation("ReportSubmittedBy")
+  lockedDecks      MonthlyDeck[]   @relation("DeckLockedBy")
 
   sessions             Session[]
   organizedEvents      EventOrganizer[]
@@ -414,7 +431,7 @@ model StudentSpecialCare {
   status      CareStatus   @default(OPEN)
 
   flaggedById String
-  flaggedBy   User   @relation("FlaggedBy", fields: [flaggedById], references: [id])
+  flaggedBy   User     @relation("FlaggedBy", fields: [flaggedById], references: [id])
   flaggedDate DateTime @default(now())
 
   createdAt DateTime @default(now())
@@ -480,9 +497,9 @@ model AlumniProfile {
 }
 
 model TimetableSlot {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   facultyId String
-  faculty   User    @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  faculty   User     @relation(fields: [facultyId], references: [id], onDelete: Cascade)
   subjectId String?
   subject   Subject? @relation(fields: [subjectId], references: [id])
 
@@ -525,4 +542,158 @@ model Attachment {
 
   @@index([entityType, entityId])
   @@index([driveBackedUpAt])
+}
+
+// ---------------------------------------------------------------------------
+// Director's Presentation — campus-wide monthly reporting
+//
+// The record modules above are SODM's. This block is the one campus-wide layer:
+// every AAFT school files a monthly report, and the Director exports them as the
+// 22-slide deck (see src/lib/deck/). The modules above are deliberately NOT
+// retrofitted with `schoolId` — the other schools do not keep their records here.
+// ---------------------------------------------------------------------------
+
+model School {
+  id   String @id @default(cuid())
+  code String @unique // "SOA", "SODM" — printed on the slide tag
+  name String // full name; admin-editable, seeded as the code
+
+  /// What prints on the red tag. Usually the code, but a shared slide reads
+  /// "SOC & SODA".
+  deckLabel String
+
+  /// Schools sharing a group share one slide pair. The campus tables still list
+  /// them separately, so this only affects the per-school slides.
+  deckGroup String
+  deckOrder Int
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users   User[]
+  reports MonthlyReport[]
+
+  @@index([deckOrder])
+}
+
+model MonthlyReport {
+  id       String @id @default(cuid())
+  schoolId String
+  school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  periodYear  Int
+  periodMonth Int // 1-12
+
+  // "Academic Delivery" progress bars
+  syllabusCoveragePct   Int @default(0)
+  assignmentPct         Int @default(0)
+  attendancePct         Int @default(0)
+  internalAssessmentPct Int @default(0)
+
+  // "TOTAL STUDENTS" numeral and the three gauges
+  totalStudents       Int @default(0)
+  degreeStudents      Int @default(0)
+  diplomaStudents     Int @default(0)
+  certificateStudents Int @default(0)
+
+  // "Faculty Details" donut
+  teachingCount     Int @default(0)
+  labAssistantCount Int @default(0)
+  visitingCount     Int @default(0)
+
+  /// Narrative slide. Bullet lists are stored newline-separated — one line per
+  /// bullet — so a dean edits them in a plain textarea.
+  focusAreas     String @default("")
+  workInProgress String @default("")
+  challenges     String @default("")
+  suggestions    String @default("")
+
+  status        ReportStatus @default(DRAFT)
+  submittedAt   DateTime?
+  submittedById String?
+  submittedBy   User?        @relation("ReportSubmittedBy", fields: [submittedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  facultyRows FacultyProductivity[]
+
+  @@unique([schoolId, periodYear, periodMonth])
+  @@index([periodYear, periodMonth])
+}
+
+/// One row per faculty member: feeds both the productivity line chart and the
+/// table overlaid on it.
+model FacultyProductivity {
+  id       String        @id @default(cuid())
+  reportId String
+  report   MonthlyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  sortOrder   Int
+  facultyName String
+  designation String
+  previousPct Int    @default(0)
+  currentPct  Int    @default(0)
+
+  @@index([reportId])
+}
+
+/// Deck-level settings for one month.
+model MonthlyDeck {
+  id          String @id @default(cuid())
+  periodYear  Int
+  periodMonth Int
+
+  /// Each falls back to BrandSettings when null.
+  directorName String?
+  campusLabel  String?
+
+  /// The campus attendance footer defaults to the student-weighted mean across
+  /// all schools; set this to print an exact figure instead.
+  campusAttendanceOverride Int?
+
+  lockedAt   DateTime?
+  lockedById String?
+  lockedBy   User?     @relation("DeckLockedBy", fields: [lockedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  groupOverrides DeckGroupOverride[]
+
+  @@unique([periodYear, periodMonth])
+}
+
+/// For a slide shared by several schools (SOC & SODA), the four Academic
+/// Delivery bars default to a student-weighted mean of the members. These
+/// optional values let the Director print an exact figure instead — the source
+/// deck's shared bars match neither member, so the figure has to be settable.
+model DeckGroupOverride {
+  id     String      @id @default(cuid())
+  deckId String
+  deck   MonthlyDeck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+
+  deckGroup String
+
+  syllabusCoveragePct   Int?
+  assignmentPct         Int?
+  attendancePct         Int?
+  internalAssessmentPct Int?
+
+  @@unique([deckId, deckGroup])
+}
+
+/// Single row, id always "singleton". The AAFT logo lives in Blob storage like
+/// every other upload; the deck falls back to a text mark when it is unset, so
+/// an export never fails for want of a logo.
+model BrandSettings {
+  id           String  @id @default("singleton")
+  logoBlobUrl  String?
+  logoMimeType String?
+  directorName String?
+  campusLabel  String?
+
+  updatedAt DateTime @updatedAt
 }

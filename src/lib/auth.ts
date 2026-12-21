@@ -21,6 +21,8 @@ export type SessionUser = {
   role: Role;
   designation: string | null;
   specialCareAccess: boolean;
+  /** The school this person files a monthly report for; null for the Director. */
+  schoolId: string | null;
 };
 
 /**
@@ -81,8 +83,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!session || session.expiresAt < new Date()) return null;
   if (!session.user.isActive) return null;
 
-  const { id, name, email, role, designation, specialCareAccess } = session.user;
-  return { id, name, email, role, designation, specialCareAccess };
+  const { id, name, email, role, designation, specialCareAccess, schoolId } = session.user;
+  return { id, name, email, role, designation, specialCareAccess, schoolId };
 }
 
 /** Use in every protected page and server action. Redirects if signed out. */
@@ -95,6 +97,13 @@ export async function requireUser(): Promise<SessionUser> {
 export async function requireAdmin(): Promise<SessionUser> {
   const user = await requireUser();
   if (user.role !== "ADMIN") redirect("/dashboard?denied=admin");
+  return user;
+}
+
+/** The Director is campus-wide and is NOT an ADMIN — see src/lib/rbac.ts. */
+export async function requireDirector(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (user.role !== "DIRECTOR") redirect("/dashboard?denied=director");
   return user;
 }
 

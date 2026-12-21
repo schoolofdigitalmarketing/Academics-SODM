@@ -14,6 +14,7 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
+    "db:seed:deck": "tsx --env-file-if-exists=.env prisma/seed-deck.ts",
     "create-admin": "tsx --env-file-if-exists=.env scripts/create-admin.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
@@ -29,7 +30,8 @@
     "date-fns": "^4.1.0",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.469.0",
-    "next": "15.1.12",
+    "next": "^15.5.31",
+    "pptxgenjs": "^4.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
