@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ForbiddenError } from "@/lib/rbac";
+import "@/lib/zod-config";
 
 /** Shape every form-bound server action returns. */
 export type ActionState = { error?: string; ok?: boolean };
@@ -37,7 +38,7 @@ export const optionalInt = z
   .refine((v) => v === null || Number.isFinite(v), "Enter a number.")
   .nullable();
 
-export function parseForm<T extends z.ZodTypeAny>(schema: T, formData: FormData) {
+export function parseForm<T extends z.ZodType>(schema: T, formData: FormData) {
   return schema.safeParse(Object.fromEntries(formData));
 }
 

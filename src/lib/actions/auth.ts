@@ -5,9 +5,10 @@ import { z } from "zod";
 
 import { createSession, destroySession, verifyPassword } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import "@/lib/zod-config";
 
 const loginSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
+  email: z.email("Enter a valid email address."),
   password: z.string().min(1, "Enter your password."),
 });
 

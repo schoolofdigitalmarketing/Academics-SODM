@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 
 const baseSchema = z.object({
   name: z.string().trim().min(2, "Enter a name."),
-  email: z.string().trim().email("Enter a valid email."),
+  email: z.string().trim().pipe(z.email("Enter a valid email.")),
   designation: optionalText,
   role: z.enum(["ADMIN", "FACULTY", "DIRECTOR"]),
   // Only a Dean/HOD has one. The form disables the select for every other

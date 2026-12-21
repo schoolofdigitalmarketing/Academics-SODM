@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 const schema = z.object({
   rollNo: z.string().trim().min(1, "Enter the roll number."),
   name: z.string().trim().min(2, "Enter the student's name."),
-  email: z.string().trim().email("Enter a valid email.").or(z.literal("")),
+  email: z.string().trim().pipe(z.email("Enter a valid email.")).or(z.literal("")),
   phone: optionalText,
   batchId: z.string().min(1, "Pick a batch."),
   currentSemester: optionalInt,
