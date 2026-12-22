@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canManageBranding } from "@/lib/rbac";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
-import { SchoolRowForm } from "@/components/deck/school-row-form";
+import { SchoolRowForm } from "@/components/campus/school-row-form";
 
 export default async function SchoolsPage() {
   const user = await requireUser();

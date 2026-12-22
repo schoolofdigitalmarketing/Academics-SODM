@@ -16,10 +16,7 @@ import {
   Users,
   UsersRound,
   FileSpreadsheet,
-  FileText,
   CalendarClock,
-  Palette,
-  Presentation,
   School,
 } from "lucide-react";
 
@@ -70,24 +67,15 @@ const SECTIONS: { heading: string; items: Item[]; requires?: "admin" | "specialC
 const SPECIAL_CARE: Item = { href: "/special-care", label: "Special Care", icon: LifeBuoy };
 const USERS: Item = { href: "/users", label: "Users & Access", icon: ClipboardList };
 
-const DECK: Item = {
-  href: "/directors-presentation",
-  label: "Director's Presentation",
-  icon: Presentation,
-};
-const MONTHLY_REPORT: Item = { href: "/monthly-report", label: "Monthly Report", icon: FileText };
 const SCHOOLS: Item = { href: "/schools", label: "Schools", icon: School };
-const BRANDING: Item = { href: "/settings/branding", label: "Branding", icon: Palette };
 
 export function Sidebar({
   isAdmin,
   isDirector,
-  canFileMonthlyReport,
   canSeeSpecialCare,
 }: {
   isAdmin: boolean;
   isDirector: boolean;
-  canFileMonthlyReport: boolean;
   canSeeSpecialCare: boolean;
 }) {
   const pathname = usePathname();
@@ -110,8 +98,8 @@ export function Sidebar({
     );
   };
 
-  // The Director's remit is the deck, not SODM's own record modules, so their
-  // nav stays on the campus-level pages. Routes still do the enforcing.
+  // The Director's remit is campus-wide, not SODM's own record modules, so
+  // their nav stays on the campus-level pages. Routes still do the enforcing.
   const sections = isDirector ? SECTIONS.filter((s) => s.heading === "Overview") : SECTIONS;
 
   return (
@@ -125,17 +113,12 @@ export function Sidebar({
         </div>
       ))}
 
-      {(isDirector || canFileMonthlyReport || isAdmin) && (
+      {(isAdmin || isDirector) && (
         <div>
           <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Campus
           </p>
-          <div className="space-y-0.5">
-            {isDirector ? renderItem(DECK) : null}
-            {canFileMonthlyReport ? renderItem(MONTHLY_REPORT) : null}
-            {isAdmin || isDirector ? renderItem(SCHOOLS) : null}
-            {isAdmin || isDirector ? renderItem(BRANDING) : null}
-          </div>
+          <div className="space-y-0.5">{renderItem(SCHOOLS)}</div>
         </div>
       )}
 

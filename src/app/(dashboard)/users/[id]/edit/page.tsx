@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { updateUser } from "@/lib/actions/users";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { listActiveSchools } from "@/lib/deck/school-options";
+import { listActiveSchools } from "@/lib/campus/school-options";
 import { PageHeader } from "@/components/ui";
 
 import { UserForm } from "../../user-form";

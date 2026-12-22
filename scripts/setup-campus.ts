@@ -21,7 +21,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 
-import { upsertCampusSchools } from "../src/lib/deck/campus-setup";
+import { upsertCampusSchools } from "../src/lib/campus/campus-setup";
 
 const prisma = new PrismaClient();
 

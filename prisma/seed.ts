@@ -7,7 +7,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { seedDeck } from "./seed-deck";
+import { upsertCampusSchools } from "../src/lib/campus/campus-setup";
 
 const prisma = new PrismaClient();
 
@@ -457,18 +457,16 @@ async function main() {
     },
   });
 
-  // The campus-wide layer: the 11 schools, the Director, the deans and a full
-  // September 2026 month for the deck.
-  const deck = await seedDeck(prisma);
+  // The eleven campus schools, so the Add/Edit user form has something to
+  // attach a Dean or HOD to. Same list the setup-campus script uses.
+  await upsertCampusSchools(prisma);
 
   console.log("\nSeeded. Sign in with any of these (password: %s):", DEMO_PASSWORD);
   console.table([
-    { email: deck.director, role: "Director (campus-wide)", specialCare: "no" },
     { email: hod.email, role: "HOD / Admin · SODM dean", specialCare: "yes" },
     { email: counsellor.email, role: "Faculty (counsellor)", specialCare: "yes" },
     { email: faculty1.email, role: "Faculty", specialCare: "no" },
     { email: faculty2.email, role: "Faculty", specialCare: "no" },
-    { email: "dean.<code>@aaft.test", role: `Dean × ${deck.deans.length}`, specialCare: "no" },
   ]);
 }
 

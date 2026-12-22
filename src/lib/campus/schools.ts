@@ -1,20 +1,19 @@
 /**
- * The eleven AAFT schools the Director's deck covers, in the order they appear
- * in it.
+ * The eleven AAFT schools on the Sector 16 campus.
  *
- * This is structure, not data: codes, the label printed on the red tag, the
- * deck group, and the slide order. The full names, and whether a school is
- * still active, are editable on /schools — they are set on create only, so a
- * reseed never overwrites what a department has typed in.
+ * This is structure, not data: codes, display label, grouping and sort order.
+ * The full names, and whether a school is still active, are editable on
+ * /schools — they are set on create only, so re-running the setup script never
+ * overwrites what a department has typed in.
  *
- * SOC and SODA share `deckGroup`, which is what gives them one slide pair:
- * each still files its own report (the campus tables list them separately at
- * 321 and 28 students), and the shared slide sums the counts, unions the
- * faculty rows and blends the delivery bars.
+ * `scripts/setup-campus.ts` builds the School table from this list. The School
+ * rows are what the Add/Edit user form offers when attaching a Dean or HOD to
+ * a school.
  *
- * Both the demo seed (`prisma/seed-deck.ts`) and the production setup script
- * (`scripts/setup-campus.ts`) build the School table from this one list, so
- * the two can never drift apart.
+ * The `deckLabel` and `deckGroup` fields are vestigial here: they belonged to
+ * the Director's Presentation, which now lives in the
+ * Sec16AcademicsMonthlyReport platform. They are kept so the School table
+ * schema and this list stay in step; nothing in this app reads them.
  */
 export type CampusSchool = {
   code: string;
